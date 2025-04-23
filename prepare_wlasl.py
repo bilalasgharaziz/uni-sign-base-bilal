@@ -8,21 +8,20 @@ from pathlib import Path
 import logging
 from tqdm import tqdm
 import numpy as np
-import cv2
-from mmpose.apis import inference_topdown, init_model
-import mmcv
+# import cv2
+# from mmpose.apis import inference_topdown, init_model
+# import mmcv
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 def setup_directories():
     """Create required directory structure"""
-    base_dir = Path('Uni-Sign/dataset/WLASL')
+    base_dir = Path('data/WLASL')
     
     # Create directories for RGB
     for split in ['train', 'val', 'test']:
         (base_dir / 'rgb_format' / split).mkdir(parents=True, exist_ok=True)
-        (base_dir / 'pose_format' / split).mkdir(parents=True, exist_ok=True)
     
     return base_dir
 
@@ -101,8 +100,8 @@ def extract_pose_features(model, video_path, save_path):
 def main():
     # Setup directories
     base_dir = setup_directories()
-    source_dir = Path('video')  # Directory containing all WLASL videos
-    wlasl_path = source_dir / 'WLASL_v0.3.json'
+    source_dir = Path('WLASL2000')  # Directory containing all WLASL videos
+    wlasl_path = 'WLASL_v0.3.json'
     
     # Load dataset
     data = load_wlasl_data(wlasl_path)

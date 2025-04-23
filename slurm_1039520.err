@@ -1,0 +1,52 @@
+[W socket.cpp:436] [c10d] The server socket has failed to bind to [::]:29500 (errno: 98 - Address already in use).
+[W socket.cpp:436] [c10d] The server socket has failed to bind to 0.0.0.0:29500 (errno: 98 - Address already in use).
+[E socket.cpp:472] [c10d] The server socket has failed to listen on any local network address.
+Traceback (most recent call last):
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 534, in <module>
+    main(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 23, in main
+    utils.init_distributed_mode_ds(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/utils.py", line 285, in init_distributed_mode_ds
+    deepspeed.init_distributed()
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/comm/comm.py", line 702, in init_distributed
+    cdb = TorchBackend(dist_backend, timeout, init_method, rank, world_size)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/comm/torch.py", line 118, in __init__
+    self.init_process_group(backend, timeout, init_method, rank, world_size)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/comm/torch.py", line 148, in init_process_group
+    torch.distributed.init_process_group(backend,
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/distributed/c10d_logger.py", line 74, in wrapper
+    func_return = func(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/distributed/distributed_c10d.py", line 1141, in init_process_group
+    store, rank, world_size = next(rendezvous_iterator)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/distributed/rendezvous.py", line 241, in _env_rendezvous_handler
+    store = _create_c10d_store(master_addr, master_port, rank, world_size, timeout)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/distributed/rendezvous.py", line 172, in _create_c10d_store
+    return TCPStore(
+RuntimeError: The server socket has failed to listen on any local network address. The server socket has failed to bind to [::]:29500 (errno: 98 - Address already in use). The server socket has failed to bind to 0.0.0.0:29500 (errno: 98 - Address already in use).
+/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=EfficientNet_B0_Weights.IMAGENET1K_V1`. You can also use `weights=EfficientNet_B0_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+Downloading: "https://download.pytorch.org/models/efficientnet_b0_rwightman-7f5810bc.pth" to /home/hpc/iwi5/iwi5286h/.cache/torch/hub/checkpoints/efficientnet_b0_rwightman-7f5810bc.pth
+wandb: ERROR api_key not configured (no-tty). call wandb.login(key=[your_api_key])
+srun: error: tg095: task 1: Exited with exit code 1
+srun: Terminating StepId=1039520.0
+slurmstepd: error: *** STEP 1039520.0 ON tg095 CANCELLED AT 2025-04-23T02:16:57 ***
+Traceback (most recent call last):
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 534, in <module>
+    main(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 26, in main
+    wandb.init(
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/wandb/sdk/wandb_init.py", line 1195, in init
+    raise e
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/wandb/sdk/wandb_init.py", line 1172, in init
+    wi.setup(kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/wandb/sdk/wandb_init.py", line 306, in setup
+    wandb_login._login(
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/wandb/sdk/wandb_login.py", line 317, in _login
+    wlogin.prompt_api_key()
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/wandb/sdk/wandb_login.py", line 247, in prompt_api_key
+    raise UsageError("api_key not configured (no-tty). call " + directive)
+wandb.errors.UsageError: api_key not configured (no-tty). call wandb.login(key=[your_api_key])
+srun: error: tg095: task 0: Terminated
+srun: Force Terminated StepId=1039520.0

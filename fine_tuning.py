@@ -335,17 +335,14 @@ def evaluate(args, data_loader, model, model_without_ddp, phase):
                 metric_logger.meters[k].update(v)
             metric_logger.meters['rouge'].update(rouge_score)
 
-    # Removed ISLR section here as it's handled above by islr_performance_topk
-
-        # Un-indent this block to align with the 'if args.task == "SLT":'
         elif args.task == "CSLR":
             wer_results = wer_list(hypotheses=tgt_pres, references=tgt_refs)
             print(wer_results)
             for k,v in wer_results.items():
                 metric_logger.meters[k].update(v)
 
-    # # gather the stats from all processes
-    # metric_logger.synchronize_between_processes()
+    # Gather the stats from all processes
+    metric_logger.synchronize_between_processes()
 
     # Only write temporary prediction/reference files for non-ISLR tasks,
     # as tgt_pres/tgt_refs contain tensors for ISLR after the Top-K modification.
@@ -359,70 +356,99 @@ def evaluate(args, data_loader, model, model_without_ddp, phase):
             with open(args.output_dir+f'/{phase}_tmp_refs.txt','w') as f:
                 for i in range(len(tgt_refs)):
                     f.write(tgt_refs[i]+'\n')
+    
+    # Get all metrics from the metric logger
     metrics = {k: meter.global_avg for k, meter in metric_logger.meters.items()}
 
+    # Save metrics to a dedicated JSON file for easier plotting
     if utils.is_main_process():
+        # Create output directory if it doesn't exist
+        Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+        
+        # Save metrics to JSON file
+        metrics_file = Path(args.output_dir) / f"{phase}_metrics.json"
+        try:
+            with open(metrics_file, 'w') as f:
+                json.dump(metrics, f, indent=4)
+            print(f"Saved {phase} metrics to {metrics_file}")
+        except Exception as e:
+            print(f"Error saving metrics to JSON: {e}")
+            
+        # Also log to wandb
         wandb.log({f"{phase}/{k}": v for k, v in metrics.items()})
 
     return metrics
 
 def cross_validate(args, data_loader, model, model_without_ddp, n_folds):
-        """Perform k-fold cross-validation"""
-        dataset = data_loader.dataset
-        kfold = KFold(n_splits=n_folds, shuffle=True, random_state=args.seed)
+    """Perform k-fold cross-validation"""
+    dataset = data_loader.dataset
+    kfold = KFold(n_splits=n_folds, shuffle=True, random_state=args.seed)
 
-        all_metrics = []
+    all_metrics = []
 
-        for fold, (train_idx, val_idx) in enumerate(kfold.split(range(len(dataset)))):
-            print(f"\nEvaluating fold {fold + 1}/{n_folds}")
+    for fold, (train_idx, val_idx) in enumerate(kfold.split(range(len(dataset)))):
+        print(f"\nEvaluating fold {fold + 1}/{n_folds}")
 
-            # Create a new dataloader for this fold's validation set
-            fold_dataset = Subset(dataset, val_idx)
-            fold_loader = DataLoader(
-                fold_dataset,
-                batch_size=args.batch_size,
-                num_workers=args.num_workers,
-                collate_fn=dataset.collate_fn,
-                pin_memory=args.pin_mem
-            )
+        # Create a new dataloader for this fold's validation set
+        fold_dataset = Subset(dataset, val_idx)
+        fold_loader = DataLoader(
+            fold_dataset,
+            batch_size=args.batch_size,
+            num_workers=args.num_workers,
+            collate_fn=dataset.collate_fn,
+            pin_memory=args.pin_mem
+        )
 
-            # Evaluate on this fold
-            model.eval()
-            metric_logger = utils.MetricLogger(delimiter="  ")
+        # Evaluate on this fold
+        model.eval()
+        metric_logger = utils.MetricLogger(delimiter="  ")
 
-            with torch.no_grad():
-                tgt_pres = []
-                tgt_refs = []
+        with torch.no_grad():
+            tgt_pres = []
+            tgt_refs = []
 
-                for src_input, tgt_input in metric_logger.log_every(fold_loader, 10, f"Fold {fold + 1}"):
-                    if model.bfloat16_enabled():
-                        for key in src_input.keys():
-                            if isinstance(src_input[key], torch.Tensor):
-                                src_input[key] = src_input[key].to(torch.bfloat16).cuda()
+            for src_input, tgt_input in metric_logger.log_every(fold_loader, 10, f"Fold {fold + 1}"):
+                if model.bfloat16_enabled():
+                    for key in src_input.keys():
+                        if isinstance(src_input[key], torch.Tensor):
+                            src_input[key] = src_input[key].to(torch.bfloat16).cuda()
 
-                    if args.task == "CSLR":
-                        tgt_input['gt_sentence'] = tgt_input['gt_gloss']
-                    stack_out = model(src_input, tgt_input)
+                if args.task == "CSLR":
+                    tgt_input['gt_sentence'] = tgt_input['gt_gloss']
+                stack_out = model(src_input, tgt_input)
 
-                    total_loss = stack_out['loss']
-                    metric_logger.update(loss=total_loss.item())
+                total_loss = stack_out['loss']
+                metric_logger.update(loss=total_loss.item())
 
-                    if args.task == "ISLR":
-                        tgt_pres.append(stack_out['logits'])
-                        tgt_refs.append(stack_out['target_ids'])
-                    else:
-                        output = model_without_ddp.generate(stack_out,
-                                                          max_new_tokens=100,
-                                                          num_beams=4)
-                        for i in range(len(output)):
-                            tgt_pres.append(output[i])
-                            tgt_refs.append(tgt_input['gt_sentence'][i])
+                if args.task == "ISLR":
+                    tgt_pres.append(stack_out['logits'])
+                    tgt_refs.append(stack_out['target_ids'])
+                else:
+                    output = model_without_ddp.generate(stack_out,
+                                                      max_new_tokens=100,
+                                                      num_beams=4)
+                    for i in range(len(output)):
+                        tgt_pres.append(output[i])
+                        tgt_refs.append(tgt_input['gt_sentence'][i])
 
                 # Calculate metrics for this fold
                 fold_metrics = calculate_fold_metrics(args, model_without_ddp, tgt_pres, tgt_refs)
                 all_metrics.append(fold_metrics)
 
+                # Save metrics for each fold to JSON
                 if utils.is_main_process():
+                    # Create output directory if it doesn't exist
+                    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+                    
+                    # Save fold metrics to JSON file
+                    metrics_file = Path(args.output_dir) / f"fold_{fold+1}_metrics.json"
+                    try:
+                        with open(metrics_file, 'w') as f:
+                            json.dump(fold_metrics, f, indent=4)
+                        print(f"Saved fold {fold+1} metrics to {metrics_file}")
+                    except Exception as e:
+                        print(f"Error saving fold metrics to JSON: {e}")
+                    
                     wandb.log({f"fold_{fold + 1}/{k}": v for k, v in fold_metrics.items()})
 
         # Calculate mean and std across folds
@@ -440,6 +466,26 @@ def cross_validate(args, data_loader, model, model_without_ddp, n_folds):
                     f"cross_val/std_{metric}": std_metrics[metric]
                 })
                 print(f"{metric}: {mean_metrics[metric]:.2f} ± {std_metrics[metric]:.2f}")
+                
+        # Save mean and std metrics to JSON
+        if utils.is_main_process():
+            # Save mean metrics
+            mean_metrics_file = Path(args.output_dir) / "cross_val_mean_metrics.json"
+            try:
+                with open(mean_metrics_file, 'w') as f:
+                    json.dump(mean_metrics, f, indent=4)
+                print(f"Saved cross-validation mean metrics to {mean_metrics_file}")
+            except Exception as e:
+                print(f"Error saving mean metrics to JSON: {e}")
+                
+            # Save std metrics
+            std_metrics_file = Path(args.output_dir) / "cross_val_std_metrics.json"
+            try:
+                with open(std_metrics_file, 'w') as f:
+                    json.dump(std_metrics, f, indent=4)
+                print(f"Saved cross-validation std metrics to {std_metrics_file}")
+            except Exception as e:
+                print(f"Error saving std metrics to JSON: {e}")
 
         return mean_metrics
 

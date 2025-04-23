@@ -13,6 +13,7 @@
 #SBATCH --error=slurm_%j.err
 
 unset SLURM_EXPORT_ENV
+output_dir="outputs/wlasl_finetuning"
 
 # Load required modules
 module purge
@@ -43,13 +44,17 @@ echo "CUDA_HOME: $CUDA_HOME"
 echo "LD_LIBRARY_PATH: $LD_LIBRARY_PATH"
 
 # Set environment variables for distributed training
-export MASTER_PORT=$(expr 10000 + $(echo -n $SLURM_JOBID | tail -c 4))
 export CUDA_VISIBLE_DEVICES=0,1
 export SLURM_CPU_BIND="cores"
 
+export MASTER_PORT=$(expr 10000 + $(echo -n $SLURM_JOBID | tail -c 4))
+master_addr=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
+export MASTER_ADDR=$master_addr
+echo "MASTER_ADDR="$MASTER_ADDR
+
 # Choose checkpoint type
 checkpoint_type=${1:-"rgb"}  # Options: rgb or pose
-use_future_mask=${2:-"false"}  # Options: true or false
+use_classifier=${2:-"false"}  # Options: true or false
 
 if [ "$checkpoint_type" = "rgb" ]; then
     echo "Using RGB-Pose checkpoint"
@@ -61,30 +66,32 @@ else
     rgb_flag=""
 fi
 
-# Future masking flag
-if [ "$use_future_mask" = "true" ]; then
-    echo "Using future masking"
-    mask_flag="--use_future_mask"
-    output_dir="outputs/wlasl_finetuning_with_future_mask"
+
+
+# Classification head flag and learning rate adjustment
+if [ "$use_classifier" = "true" ]; then
+    echo "Using classification head with frozen backbone"
+    classifier_flags="--use_classifier_head --num_classes 2000"
+    # Higher learning rate when training only classifier head
+    lr="1e-3"
 else
-    mask_flag=""
-    output_dir="outputs/wlasl_finetuning"
+    classifier_flags=""
+    # Default learning rate for full model training
+    lr="5e-5"
 fi
 
 # Create output directory
 mkdir -p $output_dir
 
-
-# Launch with DeepSpeed
+# Launch with DeepSpeed - Removed explicit --master_port
 srun deepspeed \
     --include=localhost:0,1 \
-    --master_port=$MASTER_PORT \
     fine_tuning.py \
-    --batch-size 8 \
+    --batch-size 32 \
     --gradient-accumulation-steps 1 \
     --epochs 20 \
     --opt AdamW \
-    --lr 5e-5 \
+    --lr $lr \
     --warmup-epochs 2 \
     --output_dir $output_dir \
     --finetune $ckpt_path \
@@ -93,10 +100,11 @@ srun deepspeed \
     --max_length 64 \
     --clip-grad 1.0 \
     $rgb_flag \
-    $mask_flag
+    $classifier_flags
 
 # Usage:
-# sbatch train_wlasl_slurm.sh rgb false  # For RGB-pose model without future masking
-# sbatch train_wlasl_slurm.sh rgb true   # For RGB-pose model with future masking
-# sbatch train_wlasl_slurm.sh pose false # For Pose-only model without future masking
-# sbatch train_wlasl_slurm.sh pose true  # For Pose-only model with future masking
+# sbatch train_wlasl_slurm.sh [rgb|pose] [true|false] [true|false]
+# Example:
+# sbatch train_wlasl_slurm.sh rgb false false  # RGB-pose, no future mask, full model finetuning
+# sbatch train_wlasl_slurm.sh pose true false   # Pose-only, future mask, full model finetuning
+# sbatch train_wlasl_slurm.sh rgb false true   # RGB-pose, no future mask, classifier head only
