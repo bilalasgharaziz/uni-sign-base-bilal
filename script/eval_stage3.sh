@@ -1,9 +1,9 @@
 #!/bin/bash
 
-ckpt_path=wlasl_rgb_pose_islr.pth
+ckpt_path=outputs/wlasl_finetuning/best_checkpoint.pth
 
 # Default values
-N_FOLDS=5
+N_FOLDS=1
 WANDB_PROJECT="uni-sign-eval"
 WANDB_RUN_NAME="eval-$(date +%Y%m%d-%H%M%S)"
 
@@ -31,7 +31,7 @@ done
 # single gpu inference
 # RGB-pose setting
 deepspeed --include localhost:0 --master_port 29511 fine_tuning.py \
-   --batch-size 8 \
+   --batch-size 64 \
    --gradient-accumulation-steps 1 \
    --epochs 20 \
    --opt AdamW \
@@ -44,7 +44,8 @@ deepspeed --include localhost:0 --master_port 29511 fine_tuning.py \
    --rgb_support \
    --n_folds $N_FOLDS \
    --wandb_project "$WANDB_PROJECT" \
-   --wandb_run_name "$WANDB_RUN_NAME"
+   --wandb_run_name "$WANDB_RUN_NAME" \
+   --use_classifier_head
 
 # # pose-only setting
 #deepspeed --include localhost:0 --master_port 29511 fine_tuning.py \

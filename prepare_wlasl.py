@@ -110,24 +110,24 @@ def main():
     logger.info("Organizing videos into splits...")
     processed, errors = organize_videos(data, source_dir, base_dir)
     
-    # Initialize MMPose model
-    logger.info("Initializing MMPose model...")
-    pose_config = 'mmpose/configs/wholebody/2d_kpt_sview_rgb_img/topdown_heatmap/coco-wholebody/hrnet_w48_coco_wholebody_384x288_dark_plus.py'
-    pose_checkpoint = 'mmpose/checkpoints/hrnet_w48_coco_wholebody_384x288_dark-f5726563_20200918.pth'
-    model = init_model(pose_config, pose_checkpoint, device='cuda:0')
+    # # Initialize MMPose model
+    # logger.info("Initializing MMPose model...")
+    # pose_config = 'mmpose/configs/wholebody/2d_kpt_sview_rgb_img/topdown_heatmap/coco-wholebody/hrnet_w48_coco_wholebody_384x288_dark_plus.py'
+    # pose_checkpoint = 'mmpose/checkpoints/hrnet_w48_coco_wholebody_384x288_dark-f5726563_20200918.pth'
+    # model = init_model(pose_config, pose_checkpoint, device='cuda:0')
     
-    # Extract pose features
-    logger.info("Extracting pose features...")
-    for split in ['train', 'val', 'test']:
-        split_dir = base_dir / 'rgb_format' / split
-        pose_dir = base_dir / 'pose_format' / split
+    # # Extract pose features
+    # logger.info("Extracting pose features...")
+    # for split in ['train', 'val', 'test']:
+    #     split_dir = base_dir / 'rgb_format' / split
+    #     pose_dir = base_dir / 'pose_format' / split
         
-        for video_path in tqdm(list(split_dir.glob('*.mp4')), desc=f"Processing {split}"):
-            save_path = pose_dir / f"{video_path.stem}.pkl"
-            if not save_path.exists():
-                success = extract_pose_features(model, video_path, save_path)
-                if not success:
-                    logger.error(f"Failed to process {video_path}")
+    #     for video_path in tqdm(list(split_dir.glob('*.mp4')), desc=f"Processing {split}"):
+    #         save_path = pose_dir / f"{video_path.stem}.pkl"
+    #         if not save_path.exists():
+    #             success = extract_pose_features(model, video_path, save_path)
+    #             if not success:
+    #                 logger.error(f"Failed to process {video_path}")
 
     logger.info("Dataset preparation complete!")
 

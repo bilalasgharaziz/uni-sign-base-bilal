@@ -75,7 +75,7 @@ class Uni_Sign(nn.Module):
         self.args = args
         self.use_classifier_head = getattr(args, 'use_classifier_head', False)
         self.num_classes = getattr(args, 'num_classes', 2000)  # Default to 2000 for WLASL
-        self.freeze_backbone = getattr(args, 'freeze_backbone', True)  # Default to True when using classifier
+        self.freeze_backbone = getattr(args, 'freeze_backbone', False)  # Default to True when using classifier
         
         self.modes = ['body', 'left', 'right', 'face_all']
 
@@ -153,7 +153,7 @@ class Uni_Sign(nn.Module):
         self.mt5_tokenizer = T5Tokenizer.from_pretrained(mt5_path, legacy=False)
 
         # Freeze backbone if using classifier head
-        if self.use_classifier_head and self.freeze_backbone:
+        if self.freeze_backbone:
             # Freeze all parameters
             for param in self.parameters():
                 param.requires_grad = False
