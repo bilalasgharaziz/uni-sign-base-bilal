@@ -398,7 +398,7 @@ def get_train_ds_config(offload,
             "enabled": enable_tensorboard,
             "output_path": f"{tb_path}/ds_tensorboard_logs/",
             "job_name": f"{tb_name}_tensorboard"
-        },
+                    },
     }
 
 def init_deepspeed(args, model, optimizer, lr_scheduler):
@@ -424,7 +424,7 @@ def init_deepspeed(args, model, optimizer, lr_scheduler):
             args=args,
             config=ds_config,
             lr_scheduler=lr_scheduler,
-            dist_init_required=True)
+            dist_init_required=True            )
 
     return _wrapped_model, _optimizer, _lr_sched
 
@@ -540,13 +540,13 @@ def get_args_parser():
                       help="Alpha parameter for Focal Loss")
     parser.add_argument("--focal_gamma", default=2.0, type=float,
                       help="Gamma parameter for Focal Loss")
-    parser.add_argument("--use_temporal_attention", action="store_true",
+    parser.add_argument("--use_temporal_attention", default=True, action="store_true",
                       help="Use temporal attention mechanism for ISLR task")
     parser.add_argument("--use_fpn", action="store_true",
                       help="Use Feature Pyramid Network for multi-scale feature extraction")
     parser.add_argument("--dropout", default=0.1, type=float,
                       help="Dropout rate for ISLR model")
-    parser.add_argument("--use_mixup", action="store_true",
+    parser.add_argument("--use_mixup", default=True,action="store_true",
                       help="Use mixup data augmentation for ISLR task")
     parser.add_argument("--mixup_alpha", default=0.2, type=float,
                       help="Alpha parameter for mixup augmentation")

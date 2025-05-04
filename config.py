@@ -1,24 +1,27 @@
-mt5_path = "./pretrained_weight/mt5-base"
+# Path to the pre-trained MT5 model
+# mt5_path = "google/mt5-base" # Reverted to original mt5-base path
+mt5_path = "./pretrained_weight/mt5-base" # Point to local mt5-base directory
 
+# Dataset paths
 # label paths
-train_label_paths = {
+# Store templates for WLASL paths
+train_label_paths_template = {
                     "CSL_News": "./data/CSL_News/CSL_News_Labels.json",
                     "CSL_Daily": "./data/CSL_Daily/labels.train",
-                    "WLASL": "./data/WLASL/labels-2000.train"
+                    "WLASL": "./data/WLASL/labels-{num_classes}.train"
                     }
 
-dev_label_paths = {
+dev_label_paths_template = {
                     "CSL_News": "./data/CSL_News/CSL_News_Labels.json",
                     "CSL_Daily": "./data/CSL_Daily/labels.dev",
-                    "WLASL": "./data/WLASL/labels-2000.dev"
+                    "WLASL": "./data/WLASL/labels-{num_classes}.dev"
                     }
 
-test_label_paths = {
+test_label_paths_template = {
                     "CSL_News": "./data/CSL_News/CSL_News_Labels.json",
                     "CSL_Daily": "./data/CSL_Daily/labels.test",
-                    "WLASL": "./data/WLASL/labels-2000.test"
+                    "WLASL": "./data/WLASL/labels-{num_classes}.test"
                     }
-
 
 # video paths
 rgb_dirs = {

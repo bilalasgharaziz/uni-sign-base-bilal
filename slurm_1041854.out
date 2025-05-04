@@ -1,0 +1,87 @@
+### Starting TaskPrologue of job 1041854 on tg090 at Sat 26 Apr 2025 06:34:51 AM CEST
+Running on cores 32-47 with governor ondemand
+Sat Apr 26 06:34:51 2025       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 570.124.06             Driver Version: 570.124.06     CUDA Version: 12.8     |
+|-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A100-SXM4-40GB          On  |   00000000:41:00.0 Off |                    0 |
+| N/A   43C    P0             54W /  400W |       1MiB /  40960MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+                                                                                         
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+### Finished TaskPrologue
+
+Sat Apr 26 06:34:53 2025       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 570.124.06             Driver Version: 570.124.06     CUDA Version: 12.8     |
+|-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A100-SXM4-40GB          On  |   00000000:41:00.0 Off |                    0 |
+| N/A   44C    P0             60W /  400W |       1MiB /  40960MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+                                                                                         
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+CUDA Version: nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Fri_Feb_21_20:23:50_PST_2025
+Cuda compilation tools, release 12.8, V12.8.93
+Build cuda_12.8.r12.8/compiler.35583870_0
+MASTER_ADDR=tg090
+Using RGB-Pose checkpoint
+Using classification head with frozen backbone
+[2025-04-26 06:35:23,364] [INFO] [real_accelerator.py:239:get_accelerator] Setting ds_accelerator to cuda (auto detect)
+Warning: The cache directory for DeepSpeed Triton autotune, /home/hpc/iwi5/iwi5286h/.triton/autotune, appears to be on an NFS system. While this is generally acceptable, if you experience slowdowns or hanging when DeepSpeed exits, it is recommended to set the TRITON_CACHE_DIR environment variable to a non-NFS path.
+[2025-04-26 06:35:42,986] [WARNING] [runner.py:215:fetch_hostfile] Unable to find hostfile, will proceed with training with local resources only.
+Detected VISIBLE_DEVICES=0 but ignoring it because one or several of --include/--exclude/--num_gpus/--num_nodes cl args were used. If you want to use CUDA_VISIBLE_DEVICES don't pass any of these arguments to deepspeed.
+[2025-04-26 06:35:42,987] [INFO] [runner.py:605:main] cmd = /home/hpc/iwi5/iwi5286h/.conda/envs/unisign/bin/python3.9 -u -m deepspeed.launcher.launch --world_info=eyJsb2NhbGhvc3QiOiBbMF19 --master_addr=127.0.0.1 --master_port=29511 --enable_each_rank_log=None fine_tuning.py --batch-size 64 --epochs 30 --opt adamw --lr 1e-3 --warmup-epochs 2 --output_dir outputs/wlasl_finetuning --finetune wlasl_r --dataset WLASL --task ISLR --rgb_support --use_classifier_head --num_classes 2000 --freeze_backbone
+[2025-04-26 06:35:46,631] [INFO] [real_accelerator.py:239:get_accelerator] Setting ds_accelerator to cuda (auto detect)
+Warning: The cache directory for DeepSpeed Triton autotune, /home/hpc/iwi5/iwi5286h/.triton/autotune, appears to be on an NFS system. While this is generally acceptable, if you experience slowdowns or hanging when DeepSpeed exits, it is recommended to set the TRITON_CACHE_DIR environment variable to a non-NFS path.
+[2025-04-26 06:35:50,446] [INFO] [launch.py:146:main] WORLD INFO DICT: {'localhost': [0]}
+[2025-04-26 06:35:50,446] [INFO] [launch.py:152:main] nnodes=1, num_local_procs=1, node_rank=0
+[2025-04-26 06:35:50,446] [INFO] [launch.py:163:main] global_rank_mapping=defaultdict(<class 'list'>, {'localhost': [0]})
+[2025-04-26 06:35:50,446] [INFO] [launch.py:164:main] dist_world_size=1
+[2025-04-26 06:35:50,446] [INFO] [launch.py:168:main] Setting CUDA_VISIBLE_DEVICES=0
+[2025-04-26 06:35:50,460] [INFO] [launch.py:256:main] process 2016712 spawned with command: ['/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/bin/python3.9', '-u', 'fine_tuning.py', '--local_rank=0', '--batch-size', '64', '--epochs', '30', '--opt', 'adamw', '--lr', '1e-3', '--warmup-epochs', '2', '--output_dir', 'outputs/wlasl_finetuning', '--finetune', 'wlasl_r', '--dataset', 'WLASL', '--task', 'ISLR', '--rgb_support', '--use_classifier_head', '--num_classes', '2000', '--freeze_backbone']
+=== JOB_STATISTICS ===
+=== current date     : Sat 26 Apr 2025 06:35:55 AM CEST
+= Job-ID             : 1041854 on tinygpu
+= Job-Name           : wlasl_train
+= Job-Command        : /home/woody/iwi5/iwi5286h/uni-sign-base/train_wlasl_slurm.sh
+= Initial workdir    : /home/woody/iwi5/iwi5286h/uni-sign-base
+= Queue/Partition    : a100
+= Slurm account      : iwi5 with QOS=normal
+= Requested resources:  for 20:00:00
+= Elapsed runtime    : 00:01:04
+= Total RAM usage    : 0.9 GiB of requested  GiB (%)   
+= Node list          : tg090
+= Subm/Elig/Start/End: 2025-04-26T06:34:21 / 2025-04-26T06:34:21 / 2025-04-26T06:34:48 / 2025-04-26T06:35:52
+======================
+=== Quota infos ======
+    Path              Used     SoftQ    HardQ    Gracetime  Filec    FileQ    FiHaQ    FileGrace    
+    /home/hpc           23.0G   104.9G   209.7G        N/A      81K     500K   1,000K        N/A    
+    /home/vault          0.0K  1048.6G  2097.2G        N/A       1      200K     400K        N/A    
+    /home/woody         30.8G  1000.0G  1500.0G        N/A      65K   5,000K   7,500K        N/A    
+======================
+=== GPU utilization ==
+gpu_name, gpu_bus_id, pid, gpu_utilization [%], mem_utilization [%], max_memory_usage [MiB], time [ms]

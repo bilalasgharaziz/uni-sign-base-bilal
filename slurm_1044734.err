@@ -1,0 +1,62 @@
+/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/_utils.py:831: UserWarning: TypedStorage is deprecated. It will be removed in the future and UntypedStorage will be the only storage class. This should only matter to you if you are using storages directly.  To access UntypedStorage directly, use tensor.untyped_storage() instead of tensor.storage()
+  return self.fget.__get__(instance, owner)()
+/home/woody/iwi5/iwi5286h/uni-sign-base/datasets.py:315: UserWarning: To copy construct from a tensor, it is recommended to use sourceTensor.clone().detach() or sourceTensor.clone().detach().requires_grad_(True), rather than torch.tensor(sourceTensor).
+  support_rgb_dict['left_skeletons_norm'] = torch.tensor(left_skeletons_norm)
+/home/woody/iwi5/iwi5286h/uni-sign-base/datasets.py:315: UserWarning: To copy construct from a tensor, it is recommended to use sourceTensor.clone().detach() or sourceTensor.clone().detach().requires_grad_(True), rather than torch.tensor(sourceTensor).
+  support_rgb_dict['left_skeletons_norm'] = torch.tensor(left_skeletons_norm)
+Traceback (most recent call last):
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 591, in <module>
+    main(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 184, in main
+    evaluate(args, test_dataloader, model, model_without_ddp, phase='test')
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 338, in evaluate
+    stack_out = model(src_input, tgt_input)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/utils/nvtx.py", line 20, in wrapped_fn
+    ret_val = func(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/runtime/engine.py", line 2054, in forward
+    loss = self.module(*inputs, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1568, in _call_impl
+    result = forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/parallel/distributed.py", line 1519, in forward
+    else self._run_ddp_forward(*inputs, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/parallel/distributed.py", line 1355, in _run_ddp_forward
+    return self.module(*inputs, **kwargs)  # type: ignore[index]
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/models.py", line 284, in forward
+    rgb_feat = self.rgb_support_backbone(src_input[rgb_key])
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/container.py", line 215, in forward
+    input = module(input)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/container.py", line 215, in forward
+    input = module(input)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/container.py", line 215, in forward
+    input = module(input)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1518, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/module.py", line 1527, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/conv.py", line 460, in forward
+    return self._conv_forward(input, self.weight, self.bias)
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/nn/modules/conv.py", line 456, in _conv_forward
+    return F.conv2d(input, weight, bias, self.stride,
+RuntimeError: Input type (torch.cuda.FloatTensor) and weight type (torch.cuda.HalfTensor) should be the same

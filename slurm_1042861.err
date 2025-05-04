@@ -1,0 +1,16 @@
+/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/_utils.py:831: UserWarning: TypedStorage is deprecated. It will be removed in the future and UntypedStorage will be the only storage class. This should only matter to you if you are using storages directly.  To access UntypedStorage directly, use tensor.untyped_storage() instead of tensor.storage()
+  return self.fget.__get__(instance, owner)()
+Traceback (most recent call last):
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 534, in <module>
+    main(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 109, in main
+    model, optimizer, lr_scheduler = utils.init_deepspeed(args, model, optimizer, lr_scheduler)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/utils.py", line 421, in init_deepspeed
+    _wrapped_model, _optimizer, _, _lr_sched = deepspeed.initialize(
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/__init__.py", line 193, in initialize
+    engine = DeepSpeedEngine(args=args,
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/runtime/engine.py", line 254, in __init__
+    self._do_sanity_check()
+  File "/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/deepspeed/runtime/engine.py", line 1185, in _do_sanity_check
+    raise ValueError("Type bf16 is not supported on your device.")
+ValueError: Type bf16 is not supported on your device.

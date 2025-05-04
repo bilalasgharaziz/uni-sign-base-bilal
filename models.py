@@ -69,13 +69,26 @@ def trunc_normal_(tensor, mean=0., std=1., a=-2., b=2.):
     """
     return _no_grad_trunc_normal_(tensor, mean, std, a, b)
 
+# Option: Attention Pooling - Ensure this class is defined
+class TemporalAttentionPooling(nn.Module):
+    def __init__(self, input_dim):
+        super().__init__()
+        self.attention_weights = nn.Linear(input_dim, 1)
+
+    def forward(self, x): # x shape: B, T, D
+        weights = self.attention_weights(x) # B, T, 1
+        attention = torch.softmax(weights, dim=1) # B, T, 1
+        pooled_features = (x * attention).sum(dim=1) # B, D
+        return pooled_features
+
 class Uni_Sign(nn.Module):
     def __init__(self, args):
         super(Uni_Sign, self).__init__()
         self.args = args
         self.use_classifier_head = getattr(args, 'use_classifier_head', False)
         self.num_classes = getattr(args, 'num_classes', 2000)  # Default to 2000 for WLASL
-        self.freeze_backbone = getattr(args, 'freeze_backbone', True)  # Default to True when using classifier
+        # Use args.freeze_backbone to control training stage
+        self.freeze_backbone_stage1 = getattr(args, 'freeze_backbone', False) 
         
         self.modes = ['body', 'left', 'right', 'face_all']
 
@@ -100,7 +113,8 @@ class Uni_Sign(nn.Module):
         self.proj_linear['left'] = self.proj_linear['right']
 
         self.part_para = nn.Parameter(torch.zeros(hidden_dim*len(self.modes)))
-        self.pose_proj = nn.Linear(256*4, 768)
+        # Ensure pose_proj output dimension matches T5 hidden size (768 for t5-base)
+        self.pose_proj = nn.Linear(hidden_dim*len(self.modes), 768) 
 
         self.apply(self._init_weights)
 
@@ -110,7 +124,29 @@ class Uni_Sign(nn.Module):
             self.lang = 'English'
 
         if self.args.rgb_support:
-            self.rgb_support_backbone = torch.nn.Sequential(*list(torchvision.models.efficientnet_b0(pretrained=True).children())[:-2])
+            # Initialize EfficientNet-B0 without pretrained weights first
+            efficientnet_model = torchvision.models.efficientnet_b0(weights=None) 
+            
+            # Define the path to the local weights file
+            weights_path = './pretrained_weight/efficientnet_b0_rwightman-7f5810bc.pth'
+            
+            # Load the state dict from the local file
+            # Ensure the file exists at weights_path before running
+            try:
+                state_dict = torch.load(weights_path, map_location='cpu') # Load to CPU first
+                efficientnet_model.load_state_dict(state_dict)
+                print(f"Successfully loaded EfficientNet-B0 weights from {weights_path}")
+            except FileNotFoundError:
+                print(f"ERROR: EfficientNet-B0 weights file not found at {weights_path}. Please download it and place it there.")
+                # Handle the error appropriately, maybe raise an exception or exit
+                raise
+            except Exception as e:
+                print(f"ERROR: Failed to load EfficientNet-B0 weights from {weights_path}. Error: {e}")
+                raise
+
+            # Create the backbone sequential model (excluding the classifier head)
+            self.rgb_support_backbone = torch.nn.Sequential(*list(efficientnet_model.children())[:-2])
+            
             self.rgb_proj = nn.Conv2d(1280, hidden_dim, kernel_size=1)
 
             self.fusion_pose_rgb_linear = nn.Linear(hidden_dim, hidden_dim)
@@ -139,12 +175,13 @@ class Uni_Sign(nn.Module):
                     nn.init.constant_(layer.weight, 0)
                     nn.init.constant_(layer.bias, 0)
 
-        # Classification head
+        # Classification head components (instantiated regardless of stage, frozen in stage 1 if needed)
         if self.use_classifier_head:
+            self.temporal_pool = TemporalAttentionPooling(768) # Input dim matches T5 hidden size
             self.classifier = nn.Sequential(
                 nn.Linear(768, 1024),
                 nn.ReLU(),
-                nn.Dropout(0.2),
+                nn.Dropout(0.2), # Consider adjusting dropout based on stage
                 nn.Linear(1024, self.num_classes)
             )
 
@@ -152,16 +189,28 @@ class Uni_Sign(nn.Module):
         self.mt5_model = MT5ForConditionalGeneration.from_pretrained(mt5_path)
         self.mt5_tokenizer = T5Tokenizer.from_pretrained(mt5_path, legacy=False)
 
-        # Freeze backbone if using classifier head
-        if self.use_classifier_head and self.freeze_backbone:
-            # Freeze all parameters
-            for param in self.parameters():
-                param.requires_grad = False
+        # --- Freezing Logic (Adjusted for Two Stages) ---
+        # Stage 1: Freeze backbone and encoder, train only pool + classifier
+        if self.use_classifier_head and self.freeze_backbone_stage1: 
+            print("--- Freezing Backbone and T5 Encoder (Stage 1 Training) ---")
+            # Freeze Uni-Sign backbone parts (GCNs, projections, etc.)
+            for name, param in self.named_parameters():
+                # Freeze everything EXCEPT pool and classifier
+                if 'temporal_pool' not in name and 'classifier' not in name:
+                    param.requires_grad = False
+                    # print(f"Freezing: {name}") # Optional: print frozen layers
             
-            # Unfreeze classifier parameters
+            # Ensure pooling and classifier are trainable (redundant if they were never frozen, but safe)
+            if hasattr(self, 'temporal_pool'):
+                for param in self.temporal_pool.parameters():
+                    param.requires_grad = True
             if hasattr(self, 'classifier'):
                 for param in self.classifier.parameters():
                     param.requires_grad = True
+            print("--- Pooling and Classifier remain trainable ---")
+        elif self.use_classifier_head:
+             print("--- Training all parts (Stage 2 or standard training) ---")
+        # Stage 2: Everything is trainable by default if freeze_backbone_stage1 is False
 
 
     def _init_weights(self, m):
@@ -239,7 +288,6 @@ class Uni_Sign(nn.Module):
 
         # Pose branch forward
         features = []
-
         body_feat = None
         for part in self.modes:
             # project position to hidden dim
@@ -287,30 +335,68 @@ class Uni_Sign(nn.Module):
             features.append(pool_feat)
 
         # concat sub-pose feature across token dimension
-        # Concatenate and project features
         inputs_embeds = torch.cat(features, dim=-1) + self.part_para
-        inputs_embeds = self.pose_proj(inputs_embeds)
+        # Project to T5 embedding dimension
+        inputs_embeds = self.pose_proj(inputs_embeds) # Shape: (B, T, 768)
 
-        # Handle classification with classifier head if enabled
+        # Handle classification with classifier head if enabled (Option 1 Implementation)
         if self.use_classifier_head:
-            # Average pooling across temporal dimension for classification
-            pooled_features = inputs_embeds.mean(dim=1)  # B, 768
-            logits = self.classifier(pooled_features)
-            
-            if tgt_input is not None:
-                labels = tgt_input['class_id']  # Use class_id from dataset
+            # 1. Get encoder hidden states
+            # Pass pose embeddings through the T5 encoder
+            # Ensure attention mask has the same sequence length T as inputs_embeds
+            pose_attention_mask = src_input.get('attention_mask')
+            if pose_attention_mask is None:
+                 # Create a default mask if none provided (assuming all inputs are valid)
+                 batch_size, seq_length, _ = inputs_embeds.shape
+                 pose_attention_mask = torch.ones(batch_size, seq_length, device=inputs_embeds.device, dtype=torch.long)
+            elif pose_attention_mask.shape[1] != inputs_embeds.shape[1]:
+                 # Handle potential length mismatch if necessary (e.g., padding/truncation)
+                 # This might indicate an issue in data preparation or collate_fn
+                 print(f"Warning: Attention mask length ({pose_attention_mask.shape[1]}) != Input embeds length ({inputs_embeds.shape[1]})")
+                 # Simple truncation/padding example (adjust as needed):
+                 target_len = inputs_embeds.shape[1]
+                 current_len = pose_attention_mask.shape[1]
+                 if target_len > current_len: # Pad mask
+                     padding = torch.zeros(pose_attention_mask.shape[0], target_len - current_len, 
+                                           device=pose_attention_mask.device, dtype=torch.long)
+                     pose_attention_mask = torch.cat([pose_attention_mask, padding], dim=1)
+                 else: # Truncate mask
+                     pose_attention_mask = pose_attention_mask[:, :target_len]
+
+
+            encoder_outputs = self.mt5_model.encoder(
+                inputs_embeds=inputs_embeds,
+                attention_mask=pose_attention_mask, 
+                return_dict=True
+            )
+            encoder_last_hidden_state = encoder_outputs.last_hidden_state # Shape: (B, T, 768)
+
+            # 2. Apply temporal pooling to encoder states
+            pooled_features = self.temporal_pool(encoder_last_hidden_state) # Shape: (B, 768)
+
+            # 3. Classify pooled features
+            logits = self.classifier(pooled_features) # Shape: (B, num_classes)
+
+            loss = None
+            labels = None
+            if tgt_input is not None and 'class_id' in tgt_input:
+                labels = tgt_input['class_id']
+                # Ensure labels are on the correct device and are long type
+                labels = labels.to(logits.device, dtype=torch.long) 
+                # Use appropriate loss function (CrossEntropy is standard for classification)
                 loss_fct = torch.nn.CrossEntropyLoss(label_smoothing=self.args.label_smoothing)
-                loss = loss_fct(logits, labels)
-                return {
-                    'loss': loss,
-                    'logits': logits,  # Shape: (batch_size, num_classes)
-                    'target_ids': labels  # Shape: (batch_size,)
-                }
+                # Ensure logits and labels have compatible shapes for loss calculation
+                loss = loss_fct(logits.view(-1, self.num_classes), labels.view(-1))
+            
+            # Return dictionary for classification task
             return {
-                'logits': logits,
-                'target_ids': None
+                'loss': loss,
+                'logits': logits, # Shape: (B, num_classes)
+                'target_ids': labels # Shape: (B,) - Keep consistent naming
             }
 
+        # --- Original SLT/CSLR path (using decoder) ---
+        # This part is only executed if use_classifier_head is False.
         prefix_token = self.mt5_tokenizer(
                                 [f"Translate sign language video to {self.lang}: "] * len(tgt_input["gt_sentence"]),
                                 padding="longest",
@@ -319,10 +405,28 @@ class Uni_Sign(nn.Module):
                             ).to(inputs_embeds.device)
 
         prefix_embeds = self.mt5_model.encoder.embed_tokens(prefix_token['input_ids'])
-        inputs_embeds = torch.cat([prefix_embeds, inputs_embeds], dim=1)
+        # Note: For SLT/CSLR, we still prepend the text prefix embeddings
+        inputs_embeds_with_prefix = torch.cat([prefix_embeds, inputs_embeds], dim=1)
 
-        attention_mask = torch.cat([prefix_token['attention_mask'],
-                                    src_input['attention_mask']], dim=1)
+        # Adjust attention mask for the prefix
+        prefix_attention_mask = prefix_token['attention_mask']
+        pose_attention_mask = src_input.get('attention_mask')
+        if pose_attention_mask is None:
+             batch_size, seq_length, _ = inputs_embeds.shape
+             pose_attention_mask = torch.ones(batch_size, seq_length, device=inputs_embeds.device, dtype=torch.long)
+        # Ensure pose_attention_mask length matches inputs_embeds before concatenating
+        if pose_attention_mask.shape[1] != inputs_embeds.shape[1]:
+             target_len = inputs_embeds.shape[1]
+             current_len = pose_attention_mask.shape[1]
+             if target_len > current_len:
+                 padding = torch.zeros(pose_attention_mask.shape[0], target_len - current_len, 
+                                       device=pose_attention_mask.device, dtype=torch.long)
+                 pose_attention_mask = torch.cat([pose_attention_mask, padding], dim=1)
+             else:
+                 pose_attention_mask = pose_attention_mask[:, :target_len]
+                 
+        attention_mask = torch.cat([prefix_attention_mask, pose_attention_mask], dim=1)
+
 
         tgt_input_tokenizer = self.mt5_tokenizer(tgt_input['gt_sentence'],
                                                 return_tensors="pt",
@@ -330,16 +434,17 @@ class Uni_Sign(nn.Module):
                                                 truncation=True,
                                                 max_length=50)
 
-        # Original MT5 approach
         labels = tgt_input_tokenizer['input_ids']
         labels[labels == self.mt5_tokenizer.pad_token_id] = -100
 
-        out = self.mt5_model(inputs_embeds = inputs_embeds,
+        # Pass embeddings *with prefix* to the full T5 model (encoder + decoder)
+        out = self.mt5_model(inputs_embeds = inputs_embeds_with_prefix,
                     attention_mask = attention_mask,
-                    labels = labels.to(inputs_embeds.device),
+                    labels = labels.to(inputs_embeds_with_prefix.device),
                     return_dict = True,
                     )
 
+        # ... (rest of original loss calculation for SLT/CSLR) ...
         label = labels.reshape(-1)
         out_logits = out['logits']
         logits = out_logits.reshape(-1,out_logits.shape[-1])
@@ -348,12 +453,12 @@ class Uni_Sign(nn.Module):
 
         stack_out = {
             # use for inference
-            'inputs_embeds': inputs_embeds,
+            'inputs_embeds': inputs_embeds_with_prefix, # Use embeds with prefix for generation
             'attention_mask': attention_mask,
             'loss': loss,
-            # Add logits and target ID for the first prediction step for Top-K calculation
-            'logits': out_logits[:, 0, :],
-            'target_ids': labels[:, 0]
+            # Note: These logits/target_ids are from the *decoder* output for SLT/CSLR
+            'logits': out_logits[:, 0, :], 
+            'target_ids': labels[:, 0] 
         }
 
         return stack_out

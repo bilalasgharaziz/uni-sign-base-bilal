@@ -6,12 +6,11 @@ mkdir -p $output_dir
 
 # Choose checkpoint type
 checkpoint_type=${1:-"rgb"}  # Options: rgb or pose
-use_future_mask=${2:-"false"}  # Options: true or false
-use_classifier=${3:-"false"}  # Options: true or false
+use_classifier=${2:-"false"}  # Options: true or false
 
 if [ "$checkpoint_type" = "rgb" ]; then
     echo "Using RGB-Pose checkpoint"
-    ckpt_path="wlasl_rgb_pose_islr.pth"
+    ckpt_path="outputs/wlasl_finetuning/best_checkpoint.pth"
     rgb_flag="--rgb_support"
 else
     echo "Using Pose-only checkpoint"
@@ -24,7 +23,7 @@ fi
 # Classification head flag
 if [ "$use_classifier" = "true" ]; then
     echo "Using classification head with frozen backbone"
-    classifier_flags="--use_classifier_head --num_classes 2000 --freeze_backbone"
+    classifier_flags="--use_classifier_head --num_classes 2000"
     # Higher learning rate when training only classifier head
     lr="1e-3"
 else

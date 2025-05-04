@@ -1,0 +1,10 @@
+/home/hpc/iwi5/iwi5286h/.conda/envs/unisign/lib/python3.9/site-packages/torch/_utils.py:831: UserWarning: TypedStorage is deprecated. It will be removed in the future and UntypedStorage will be the only storage class. This should only matter to you if you are using storages directly.  To access UntypedStorage directly, use tensor.untyped_storage() instead of tensor.storage()
+  return self.fget.__get__(instance, owner)()
+Traceback (most recent call last):
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 534, in <module>
+    main(args)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/fine_tuning.py", line 109, in main
+    model, optimizer, lr_scheduler = utils.init_deepspeed(args, model, optimizer, lr_scheduler)
+  File "/home/woody/iwi5/iwi5286h/uni-sign-base/utils.py", line 421, in init_deepspeed
+    _wrapped_model, _optimizer, _, _lr_sched = deepspeed.initialize(
+TypeError: initialize() got an unexpected keyword argument 'rank_zero_only'

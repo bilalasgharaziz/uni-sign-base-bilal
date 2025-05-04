@@ -16,25 +16,43 @@ from timm.optim import create_optimizer
 from models import get_requires_grad_dict
 from SLRT_metrics import translation_performance, islr_performance, wer_list, islr_performance_topk, FocalLoss
 from transformers import get_scheduler
-import wandb
+# import wandb
 from config import *
+from config import train_label_paths_template, dev_label_paths_template, test_label_paths_template, rgb_dirs, pose_dirs, mt5_path
 
 def main(args):
     utils.init_distributed_mode_ds(args)
 
-    if utils.is_main_process():
-        wandb.init(
-            project=args.wandb_project or "uni-sign",
-            name=args.wandb_run_name,
-            config=vars(args)
-        )
+    # if utils.is_main_process():
+    #     # wandb.init(
+    #     #     project=args.wandb_project or "uni-sign",
+    #     #     name=args.wandb_run_name,
+    #     #     config=vars(args)
+    #     # )
 
     print(args)
     utils.set_seed(args.seed)
 
+    # --- Dynamically set label paths based on args.num_classes ---
+    if args.dataset == "WLASL" and hasattr(args, 'num_classes'):
+        num_classes = args.num_classes
+        train_label_path = train_label_paths_template["WLASL"].format(num_classes=num_classes)
+        dev_label_path = dev_label_paths_template["WLASL"].format(num_classes=num_classes)
+        test_label_path = test_label_paths_template["WLASL"].format(num_classes=num_classes)
+        print(f"Using WLASL label paths for {num_classes} classes:")
+        print(f"  Train: {train_label_path}")
+        print(f"  Dev:   {dev_label_path}")
+        print(f"  Test:  {test_label_path}")
+    else:
+        # Use default paths for other datasets or if num_classes is not relevant/provided
+        train_label_path = train_label_paths_template[args.dataset]
+        dev_label_path = dev_label_paths_template[args.dataset]
+        test_label_path = test_label_paths_template[args.dataset]
+    # --- End dynamic path setting ---
+
     print(f"Creating dataset:")
 
-    train_data = S2T_Dataset(path=train_label_paths[args.dataset],
+    train_data = S2T_Dataset(path=train_label_path, # Use dynamic path
                              args=args, phase='train')
     print(train_data)
     train_sampler = torch.utils.data.distributed.DistributedSampler(train_data,shuffle=True)
@@ -46,7 +64,7 @@ def main(args):
                                  pin_memory=args.pin_mem,
                                  drop_last=True)
 
-    dev_data = S2T_Dataset(path=dev_label_paths[args.dataset],
+    dev_data = S2T_Dataset(path=dev_label_path, # Use dynamic path
                            args=args, phase='dev')
     print(dev_data)
     # dev_sampler = torch.utils.data.distributed.DistributedSampler(dev_data,shuffle=False)
@@ -58,7 +76,7 @@ def main(args):
                                 sampler=dev_sampler,
                                 pin_memory=args.pin_mem)
 
-    test_data = S2T_Dataset(path=test_label_paths[args.dataset],
+    test_data = S2T_Dataset(path=test_label_path, # Use dynamic path
                             args=args, phase='test')
     print(test_data)
     # test_sampler = torch.utils.data.distributed.DistributedSampler(test_data,shuffle=False)
@@ -86,9 +104,48 @@ def main(args):
         print('***********************************')
         state_dict = torch.load(args.finetune, map_location='cpu')['model']
 
+        # --- Corrected Classifier Mismatch Handling ---
+        # Check the shape of the final classifier layer in the checkpoint
+        classifier_weight_key = 'classifier.3.weight'
+        classifier_bias_key = 'classifier.3.bias'
+        original_num_classes = None
+        if classifier_weight_key in state_dict:
+            original_num_classes = state_dict[classifier_weight_key].shape[0]
+
+        if args.use_classifier_head and original_num_classes is not None and original_num_classes != args.num_classes:
+            print(f"Classifier mismatch: Checkpoint has {original_num_classes} classes (layer '{classifier_weight_key}'), target is {args.num_classes}. Re-initializing classifier.")
+            # Remove the old final classifier layer weights from the state_dict
+            if classifier_weight_key in state_dict:
+                del state_dict[classifier_weight_key]
+                print(f"Removed '{classifier_weight_key}' from state_dict.")
+            if classifier_bias_key in state_dict:
+                del state_dict[classifier_bias_key]
+                print(f"Removed '{classifier_bias_key}' from state_dict.")
+            # The model already has the correctly sized classifier from Uni_Sign(args=args)
+        # --- End Corrected Mismatch Handling ---
+
+        # Load the state dict (potentially modified)
         ret = model.load_state_dict(state_dict, strict=False)
         print('Missing keys: \n', '\n'.join(ret.missing_keys))
         print('Unexpected keys: \n', '\n'.join(ret.unexpected_keys))
+
+        # --- Freezing logic (remains the same) ---
+        if args.use_classifier_head:
+            print("Freezing backbone, training only the classifier head.")
+            for name, param in model.named_parameters():
+                # Freeze everything EXCEPT the classifier module
+                if 'classifier' not in name:
+                    param.requires_grad = False
+                else:
+                    print(f"Classifier parameter {name} will be trained.")
+                    param.requires_grad = True # Ensure classifier is trainable
+
+            # Verify requires_grad status
+            print("\nParameter requires_grad status after freezing:")
+            for name, param in model.named_parameters():
+                print(f"{name}: {param.requires_grad}")
+            print("-" * 20)
+        # --- End freezing logic ---
 
     model_without_ddp = model
     if args.distributed:
@@ -342,7 +399,7 @@ def evaluate(args, data_loader, model, model_without_ddp, phase):
                 metric_logger.meters[k].update(v)
 
     # Gather the stats from all processes
-    metric_logger.synchronize_between_processes()
+    # metric_logger.synchronize_between_processes()
 
     # Only write temporary prediction/reference files for non-ISLR tasks,
     # as tgt_pres/tgt_refs contain tensors for ISLR after the Top-K modification.
@@ -374,8 +431,8 @@ def evaluate(args, data_loader, model, model_without_ddp, phase):
         except Exception as e:
             print(f"Error saving metrics to JSON: {e}")
             
-        # Also log to wandb
-        wandb.log({f"{phase}/{k}": v for k, v in metrics.items()})
+        # # Also log to wandb
+        # wandb.log({f"{phase}/{k}": v for k, v in metrics.items()})
 
     return metrics
 
@@ -449,7 +506,7 @@ def cross_validate(args, data_loader, model, model_without_ddp, n_folds):
                     except Exception as e:
                         print(f"Error saving fold metrics to JSON: {e}")
                     
-                    wandb.log({f"fold_{fold + 1}/{k}": v for k, v in fold_metrics.items()})
+                    # wandb.log({f"fold_{fold + 1}/{k}": v for k, v in fold_metrics.items()})
 
         # Calculate mean and std across folds
         mean_metrics = {}
@@ -461,10 +518,10 @@ def cross_validate(args, data_loader, model, model_without_ddp, n_folds):
             std_metrics[metric] = np.std(values)
 
             if utils.is_main_process():
-                wandb.log({
-                    f"cross_val/mean_{metric}": mean_metrics[metric],
-                    f"cross_val/std_{metric}": std_metrics[metric]
-                })
+                # wandb.log({
+                #     f"cross_val/mean_{metric}": mean_metrics[metric],
+                #     f"cross_val/std_{metric}": std_metrics[metric]
+                # })
                 print(f"{metric}: {mean_metrics[metric]:.2f} ± {std_metrics[metric]:.2f}")
                 
         # Save mean and std metrics to JSON
