@@ -6,24 +6,23 @@ This repository provides a framework for Sign Language Recognition (SLR) and Sig
 
 ```
 uni-sign-base/
-├── config.py                   # Main configuration file for hyperparameters and paths
-├── create_label_files.py       # Script to generate label files (e.g., nslt_*.json)
+├── config.py                   # Main configuration file for paths
+├── create_label_files.py       # Script to generate label files 
 ├── datasets.py                 # Defines PyTorch Dataset classes for loading data
 ├── deformable_attention_2d.py  # Implementation of 2D Deformable Attention
 ├── examine_labels.py           # Utility script to inspect label files
 ├── fine_tuning.py              # Main script for fine-tuning the model
 ├── models.py                   # Defines the main model architecture (UniSign)
-├── nslt_*.json                 # Label files for different subsets of WLASL
+├── nslt_*.json                 # data of different subsets of WLASL
 ├── pre_training.py             # Main script for pre-training the model
-├── prepare_wlasl.py            # Script to prepare WLASL data (pose extraction, etc.)
-├── prepare_wlasl.sh            # Shell script wrapper for prepare_wlasl.py
+├── prepare_wlasl.py            # Script to prepare WLASL data (organize vidoes based on based on labels)
 ├── README.md                   # This file
 ├── requirements.txt            # Python package dependencies
 ├── Research.md                 # Research notes or details
 ├── SLRT_metrics.py             # Script for calculating SLR/SLT metrics (e.g., BLEU, ROUGE)
 ├── train_wlasl_slurm.sh        # Script to run fine-tuning on a SLURM cluster
 ├── train_wlasl.sh              # Script to run fine-tuning locally
-├── utils.py                    # Utility functions (logging, setup, etc.)
+├── utils.py                    # Utility functions and hyperparameters (logging, setup, etc.)
 ├── wlasl_class_list.txt        # List of classes for WLASL dataset
 ├── wlasl_pose_format.zip       # Example pose data format (likely)
 ├── wlasl_pose_only_islr.pth    # Pre-trained weights (pose-only)
@@ -47,9 +46,7 @@ uni-sign-base/
 ├── pretrained_weight/          # Directory for storing pre-trained backbone weights
 │   ├── best_checkpoint.pth*    # Saved checkpoints from training runs
 │   ├── efficientnet_b0_*       # EfficientNet weights
-│   ├── bart-base/              # BART model files
 │   ├── mt5-base/               # mT5 model files
-│   └── t5-base/                # T5 model files
 ├── script/                     # Shell scripts for running different stages
 │   ├── eval_stage3.sh          # Script for evaluation (Stage 3)
 │   ├── train_stage1.sh         # Script for pre-training (Stage 1)
