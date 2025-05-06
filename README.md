@@ -1,193 +1,166 @@
-# Uni-Sign for Isolated Sign Language Recognition on WLASL
+# Uni-Sign-Base: Sign Language Recognition and Translation Framework
 
-## Abstract
+This repository provides a framework for Sign Language Recognition (SLR) and Sign Language Translation (SLT), focusing on pre-training and fine-tuning models on datasets like WLASL and CSL-Daily.
 
-This document describes an approach for Isolated Sign Language Recognition (ISLR) leveraging a pre-trained multimodal model, Uni-Sign. Uni-Sign is initially pre-trained on large-scale Continuous Sign Language datasets (CSL-Daily, CSL-News) using a Sign Language Translation (SLT) objective in two stages: first using only pose data, and then continuing training using combined RGB and pose data. This process aligns visual features with text via an MT5 encoder-decoder. For the ISLR task on the WLASL dataset (variants with 100, 300, 1000, and 2000 classes), we adapt the final pre-trained model by utilizing the MT5 encoder's output. Specifically, pose features extracted by the Uni-Sign backbone are projected and fed into the pre-trained MT5 encoder. The resulting contextualized hidden states are then temporally pooled using an attention mechanism and classified by a simple MLP head. We employ a two-stage fine-tuning strategy for ISLR: first training only the pooling and classification layers, followed by end-to-end fine-tuning of the entire architecture. This approach investigates the effectiveness of leveraging adapted language model encoder representations for discriminative sign recognition tasks.
+## Project Structure
 
-## 1. Introduction
+```
+uni-sign-base/
+├── config.py                   # Main configuration file for hyperparameters and paths
+├── create_label_files.py       # Script to generate label files (e.g., nslt_*.json)
+├── datasets.py                 # Defines PyTorch Dataset classes for loading data
+├── deformable_attention_2d.py  # Implementation of 2D Deformable Attention
+├── examine_labels.py           # Utility script to inspect label files
+├── fine_tuning.py              # Main script for fine-tuning the model
+├── models.py                   # Defines the main model architecture (UniSign)
+├── nslt_*.json                 # Label files for different subsets of WLASL
+├── pre_training.py             # Main script for pre-training the model
+├── prepare_wlasl.py            # Script to prepare WLASL data (pose extraction, etc.)
+├── prepare_wlasl.sh            # Shell script wrapper for prepare_wlasl.py
+├── README.md                   # This file
+├── requirements.txt            # Python package dependencies
+├── Research.md                 # Research notes or details
+├── SLRT_metrics.py             # Script for calculating SLR/SLT metrics (e.g., BLEU, ROUGE)
+├── train_wlasl_slurm.sh        # Script to run fine-tuning on a SLURM cluster
+├── train_wlasl.sh              # Script to run fine-tuning locally
+├── utils.py                    # Utility functions (logging, setup, etc.)
+├── wlasl_class_list.txt        # List of classes for WLASL dataset
+├── wlasl_pose_format.zip       # Example pose data format (likely)
+├── wlasl_pose_only_islr.pth    # Pre-trained weights (pose-only)
+├── wlasl_rgb_pose_islr.pth     # Pre-trained weights (RGB + pose)
+├── WLASL_v0.3.json             # Original WLASL dataset annotation file
+├── WLASL2000.zip               # WLASL video data archive (likely)
+├── __pycache__/                # Python bytecode cache
+├── data/                       # Directory for storing datasets
+│   ├── CSL_Daily/              # CSL-Daily dataset files
+│   ├── CSL_News/               # CSL-News dataset files (if used)
+│   └── WLASL/                  # WLASL dataset files (videos, poses)
+├── docs/                       # Documentation files
+│   ├── DATASET.md              # Details about dataset preparation
+│   └── framework.png           # Diagram of the model framework
+├── download_scripts/           # Scripts for downloading datasets
+│   └── download_CSL_News.py
+├── external_metrics/           # External code for calculating metrics (BLEU, ROUGE)
+├── outputs/                    # Directory for saving model outputs (checkpoints, logs)
+│   ├── wlasl_eval/             # Evaluation results
+│   └── wlasl_finetuning*/      # Fine-tuning outputs for different settings
+├── pretrained_weight/          # Directory for storing pre-trained backbone weights
+│   ├── best_checkpoint.pth*    # Saved checkpoints from training runs
+│   ├── efficientnet_b0_*       # EfficientNet weights
+│   ├── bart-base/              # BART model files
+│   ├── mt5-base/               # mT5 model files
+│   └── t5-base/                # T5 model files
+├── script/                     # Shell scripts for running different stages
+│   ├── eval_stage3.sh          # Script for evaluation (Stage 3)
+│   ├── train_stage1.sh         # Script for pre-training (Stage 1)
+│   ├── train_stage2.sh         # Script for fine-tuning (Stage 2)
+│   └── train_stage3.sh         # Script for fine-tuning/evaluation (Stage 3)
+├── stgcn_layers/               # Implementation of Spatio-Temporal Graph Convolutional Network layers
+└── WLASL2000/                  # Extracted WLASL video files (example)
+```
 
-Sign Language Recognition (SLR) is a crucial area of research aiming to bridge the communication gap between the deaf and hearing communities. SLR tasks can be broadly categorized into Continuous Sign Language Recognition/Translation (CSLR/SLT) and Isolated Sign Language Recognition (ISLR). While CSLR/SLT deals with recognizing or translating sequences of signs forming sentences, ISLR focuses on identifying individual signs performed in isolation.
+## File Descriptions
 
-Large pre-trained models have shown significant success in various domains. Recent works like Uni-Sign explore cross-modal pre-training for sign language, typically focusing on generative tasks like SLT. These models learn rich representations by aligning visual (pose/RGB) and textual modalities, often through multi-stage pre-training strategies. However, the direct applicability of these generative models or their learned representations to discriminative tasks like ISLR requires investigation.
+*   **`config.py`**: Central configuration hub. Modify this file to set hyperparameters, learning rates, batch sizes, paths to datasets, pre-trained weights, and output directories.
+*   **`models.py`**: Contains the core `UniSign` model definition, integrating visual backbones (like EfficientNet, ST-GCN), text backbones (like BART, T5, mT5), and potentially fusion mechanisms with deformable attention.
+*   **`datasets.py`**: Defines PyTorch `Dataset` and `DataLoader` logic for loading and preprocessing video frames, pose data, and corresponding gloss/text labels from datasets like WLASL and CSL-Daily.
+*   **`pre_training.py`**: Script to execute the pre-training phase (Stage 1). It loads data using `datasets.py`, initializes the model from `models.py`, and trains using configurations from `config.py`. Likely focuses on learning representations from large amounts of sign language data without fine-grained labels.
+*   **`fine_tuning.py`**: Script for the fine-tuning phase (Stage 2/3). It loads a pre-trained model (often from Stage 1 or external sources) and fine-tunes it on a specific downstream task (e.g., isolated sign recognition on WLASL) using task-specific data and labels.
+*   **`SLRT_metrics.py`**: Calculates evaluation metrics relevant to Sign Language Recognition (accuracy) and Translation (BLEU, ROUGE scores) by comparing model predictions against ground truth labels. Uses code from `external_metrics/`.
+*   **`prepare_wlasl.py` / `prepare_wlasl.sh`**: Scripts used to process the raw WLASL dataset. This might involve extracting video frames, running pose estimation (e.g., using OpenPose), and organizing the data into the format expected by `datasets.py`.
+*   **`create_label_files.py`**: Generates JSON files (like `nslt_100.json`, `nslt_1000.json`) that map video IDs or sample IDs to their corresponding glosses or text translations, often used during fine-tuning and evaluation.
+*   **`utils.py`**: Contains helper functions used across different scripts, such as setting up logging, argument parsing, distributed training helpers, and random seed initialization.
+*   **`stgcn_layers/`**: Contains modules implementing the Spatio-Temporal Graph Convolutional Network, used for processing skeletal pose data.
+*   **`deformable_attention_2d.py`**: Implements the 2D Deformable Attention mechanism, potentially used for feature fusion or within the visual/text backbones.
+*   **`script/*.sh`**: Shell scripts providing convenient command-line interfaces to run the different stages (pre-training, fine-tuning, evaluation) with specific configurations.
+*   **`train_wlasl.sh` / `train_wlasl_slurm.sh`**: Specific scripts tailored for fine-tuning on the WLASL dataset, either locally or on a SLURM cluster.
 
-This work explores the adaptation of a pre-trained Uni-Sign model (using an MT5 base), which underwent a two-stage pre-training (pose-only, then RGB-pose) on CSL datasets, for the ISLR task on the WLASL dataset. Instead of using the model's generative capabilities, we hypothesize that the contextualized representations produced by the MT5 encoder, adapted through cross-modal pre-training, can serve as powerful features for classifying isolated signs. We propose using the encoder's output, followed by temporal attention pooling and a classification head, and evaluate this approach using a two-stage fine-tuning strategy on different subsets of the WLASL dataset.
+## How to Run
 
-## 2. Methodology
+### 1. Setup Environment
 
-### 2.1 Pre-training Strategy (CSL Datasets)
+*   **Clone the repository:**
+    ```bash
+    git clone <repository-url>
+    cd uni-sign-base
+    ```
+*   **Install dependencies:** Create a virtual environment (recommended) and install the required packages.
+    ```bash
+    python -m venv venv
+    source venv/bin/activate
+    pip install deepspeed
+    pip install -r requirements.txt
+    ```
+*   **Download Datasets:**
+    *   Follow instructions in `docs/DATASET.md` or use scripts in `download_scripts/` (if available) to download WLASL, CSL-Daily, etc.
+    *   Place the datasets in the `data/` directory or update paths in `config.py`.
+*   **Prepare Data:**
+    *   Run the data preparation scripts if necessary (e.g., pose extraction for WLASL).
+      ```bash
+      # Example for WLASL (adjust based on actual script usage)
+      bash prepare_wlasl.sh
+      ```
+    *   Generate label files:
+      ```bash
+      python create_label_files.py --config config.py # Adjust arguments as needed
+      ```
+*   **Download Pre-trained Weights:**
+    *   Download necessary backbone weights (EfficientNet, BART, T5, etc.) and place them in `pretrained_weight/` or update paths in `config.py`.
+    *   If starting from a pre-trained UniSign model, place the checkpoint (e.g., `best_checkpoint.pth`) in `pretrained_weight/`.
 
-Before fine-tuning on ISLR, the Uni-Sign model undergoes a two-stage pre-training process on CSL-Daily and CSL-News using the SLT objective:
+### 2. Configure
 
-1.  **Stage 1: Pose-Only Pre-training:** The model (Uni-Sign backbone + MT5 encoder-decoder) is trained using only skeletal pose data as the visual input, aligning it with the corresponding text translations.
-2.  **Stage 2: RGB-Pose Pre-training:** Starting from the best checkpoint of Stage 1, training continues using both RGB video frames and pose data as visual inputs. The model learns to fuse information from both modalities (using components like the EfficientNet backbone for RGB, projection layers, and fusion mechanisms like Deformable Attention and gating) and align the combined visual representation with the text translations.
+*   Modify `config.py` to set paths, select models, define hyperparameters (learning rate, batch size, epochs), and specify which GPUs to use. Pay close attention to:
+    *   `data_path`, `label_path`, `output_path`, `pretrained_ckpt_path`
+    *   `visual_backbone`, `text_backbone`
+    *   Training parameters (`lr`, `batch_size`, `epochs`, `num_workers`)
+    *   Dataset specific settings
 
-The final checkpoint from Stage 2 pre-training serves as the initialization for the ISLR fine-tuning task.
+### 3. Run Stages
 
-### 2.2 ISLR Model Architecture (WLASL Fine-tuning)
+Use the provided shell scripts in the `script/` directory or run the Python scripts directly.
 
-The architecture used for ISLR fine-tuning consists of three main components, initialized from the Stage 2 pre-trained model:
 
-1.  **Uni-Sign Pose Backbone:** This follows the original Uni-Sign architecture, potentially including RGB components if they were part of the pre-trained model, though only pose input is strictly required for the ISLR adaptation described here. It processes skeletal pose data, applies GCNs, and projects features to the MT5 dimension (768).
+*   **Stage : Fine-tuning/Training (e.g., on WLASL)**
+    ```bash
+    # Using the script (local)
+    bash train_wlasl_slurm.sh 
 
-2.  **MT5 Encoder:** The sequence of projected pose embeddings (shape `B, T, 768`) is fed into the pre-trained encoder of the MT5-Base model (`MT5ForConditionalGeneration.encoder`).
+    # Using the script (SLURM)
 
-3.  **Temporal Pooling and Classification Head:**
-    *   **Temporal Attention Pooling (`TemporalAttentionPooling`):** Takes the encoder's output sequence (`B, T, 768`) and performs attention-weighted pooling across time to get a single vector (`B, 768`).
-    *   **MLP Classifier (`classifier`):** A simple MLP that maps the pooled vector to class logits (`B, num_classes`).
+    Make sure to change the folowing based on the subset;
+    - output dir
+    - checkpoint path
+    - num_classes
+    - n_folds if cross validating
 
-### 2.3 ISLR Fine-tuning Strategy (WLASL)
+    --rgb_support and --use_classifier_head should always be true
+    
+    sbatch train_wlasl_slurm.sh rgb true
 
-The overall strategy involves fully fine-tuning the model on the largest dataset (WLASL-2000) and then efficiently adapting it for smaller subsets (WLASL-1000, WLASL-300, WLASL-100) by only retraining the final classification layer.
+    
+    *   Make sure to specify the correct dataset configuration (e.g., `WLASL`) and potentially the label file (`nslt_100.json`, `nslt_300.json`, etc.) via arguments or `config.py`.
+    *   The `--load_ckpt` argument should point to the checkpoint saved during pre-training (Stage 1) or another relevant checkpoint.
 
-**A. Full Fine-tuning on WLASL-2000:**
+*   **Evaluation**
+    ```bash
+    Make sure to change the folowing based on the subset;
+    - output dir
+    - checkpoint path
+    - num_classes
+    - n_folds if cross validating
 
-A two-stage fine-tuning strategy is employed for the largest dataset (WLASL-2000), controlled by the `--freeze_backbone` argument:
+    --rgb_support and --use_classifier_head should always be true
 
-1.  **Stage 1: Probe Head Training (`--freeze_backbone True`)**
-    *   **Objective:** Adapt the pooling and classifier layers using the WLASL-2000 data.
-    *   **Initialization:** Load the final checkpoint from the RGB-Pose CSL pre-training.
-    *   **Frozen Components:** Uni-Sign Backbone and MT5 Encoder.
-    *   **Trainable Components:** `TemporalAttentionPooling` and `classifier`.
-    *   **Learning Rate:** Higher (e.g., 1e-3).
+    # Using the script
+    bash script/eval_stage3.sh rgb true
 
-2.  **Stage 2: Full Model Fine-tuning (`--freeze_backbone False`)**
-    *   **Objective:** Fine-tune the entire network end-to-end on WLASL-2000.
-    *   **Initialization:** Load the best checkpoint from Stage 1 (WLASL-2000 Probe Head Training).
-    *   **Frozen Components:** None.
-    *   **Trainable Components:** Entire model.
-    *   **Learning Rate:** Lower (e.g., 1e-5).
 
-**B. Adaptation for WLASL-1000, WLASL-300, WLASL-100:**
 
-To efficiently evaluate on smaller class subsets without repeating the full fine-tuning process:
+    # Or directly (often evaluation is part of fine_tuning.py with an --eval flag)
+    python fine_tuning.py --config config.py --load_ckpt <path_to_finetuned_checkpoint> --eval # Add args
+    ```
+    *   Ensure the `--load_ckpt` points to the fine-tuned model checkpoint.
+    *   Evaluation results and metrics will typically be saved in the directory specified by `output_path` in `config.py`.
 
-1.  **Initialization:** Load the best checkpoint obtained from the **Stage 2 Full Model Fine-tuning on WLASL-2000**.
-2.  **Architecture Modification:** The model is instantiated with the target number of classes (e.g., `--num_classes 1000`). When loading the WLASL-2000 checkpoint, the weights for the final classification layer (`classifier.3`) are automatically skipped due to the size mismatch (as handled in `fine_tuning.py`). This leaves the final layer randomly initialized for the new number of classes.
-3.  **Final Layer Fine-tuning:** Only the parameters of this newly initialized final classification layer (`classifier.3`) are trained on the target subset (e.g., WLASL-1000). All other parts of the model (Backbone, MT5 Encoder, Pooling layer, earlier classifier layers) remain frozen.
-    *   **Frozen Components:** Uni-Sign Backbone, MT5 Encoder, `TemporalAttentionPooling`, `classifier.0`, `classifier.2`.
-    *   **Trainable Components:** `classifier.3` (the final linear layer).
-    *   **Learning Rate:** A suitable learning rate for classifier fine-tuning (e.g., 1e-3 or 1e-4) can be used.
-
-## 3. Experiments
-
-### 3.1 Datasets
-
-*   **Pre-training (CSL):** CSL-Daily and CSL-News are used for the two-stage (pose-only, then RGB-pose) SLT pre-training.
-*   **Fine-tuning (ISLR):** The WLASL dataset (subsets 100, 300, 1000, 2000) is used for ISLR fine-tuning and evaluation.
-
-### 3.2 Evaluation Metrics
-
-For the ISLR task:
-*   Top-K Accuracy (K=1, 3, 5, 7, 10).
-*   Per-Instance (PI) and Per-Class (PC) variants.
-
-### 3.3 Implementation Details
-
-PyTorch, DeepSpeed (fp16), Hugging Face `transformers`, AdamW, Cosine LR scheduler.
-
-**Pre-training Configuration (CSL Datasets):**
-
-| Config                 | Stage 1 (Pose-Only) | Stage 2 (RGB-Pose) |
-| :--------------------- | :-----------------: | :----------------: |
-| Optimizer              |        AdamW        |
-| Base Learning Rate     |        3e-4         |        1e-4        |
-| Weight Decay           |        1e-4         |
-| Optimizer Momentum     | β1, β2 = 0.9, 0.999 |
-| Learning Rate Schedule |    Cosine Decay     |
-| Training Epochs        |         20          |         5          |
-| Batch Size             |         16          |         4          |
-| Gradient Accumulation  |         8           |         8          |
-
-**ISLR Fine-tuning Configuration (WLASL):**
-
-| Config                 | Stage 1 (Probe Head) | Stage 2 (Full FT)   | Stage 3 (Final Layer) |
-| :--------------------- | :------------------: | :---------------:   | :-------------------: |
-| Optimizer              |         AdamW                              |
-| Base Learning Rate     |         1e-3         |        1e-5         |         1e-4          |
-| Weight Decay           |         1e-4                               |
-| Optimizer Momentum     | β1, β2 = 0.9, 0.999                        |
-| Learning Rate Schedule |      Cosine Decay                          |
-| Training Epochs        |          20          |         20          |          20           |
-| Batch Size             |          32           |        32           |         32           |
-| Gradient Accumulation  |          1           |         1           |           1           |
-
-*Note: Stage 1 & 2 apply to WLASL-2000. Stage 3 applies when adapting the WLASL-2000 checkpoint to WLASL-100/300/1000 by training only the final layer. Batch Size and Gradient Accumulation might vary based on available hardware.*
-
-## 4. Results
-
-The performance of the adapted Uni-Sign model (using MT5-Base encoder) was evaluated using several methods:
-
-*   **Standard Train/Test Split:** Evaluation on the predefined test set after the adaptation process (full fine-tuning on WLASL-2000, then final layer tuning for subsets).
-*   **5-Fold Cross-Validation:** Mean performance across 5 folds, following the same adaptation process within each fold.
-*   **Fine-tuning Dev/Test Split:** Evaluation on the development and test sets *during* the fine-tuning process (specifically, after the final layer tuning stage for the subsets).
-
-**A. Standard Train/Test Split Results (Post-Adaptation Evaluation):**
-
-The Top-K Per-Instance (PI) and Per-Class (PC) accuracies (%) on the standard **test** set, evaluated *after* the full adaptation process, are summarized below. These results correspond to the `outputs/wlasl_eval/*/test_metrics.json` files.
-
-| Dataset     | Metric | Top-1 | Top-3 | Top-5 | Top-7 | Top-10 |
-| :---------- | :----- | :---: | :---: | :---: | :----: | :----: |
-| **WLASL-100** | PI     | 92.25 | 96.51 | 98.06 | 98.45  | 98.45  |
-|             | PC     | 92.25 | 96.75 | 98.08 | 98.58  | 98.58  |
-| **WLASL-300** | PI     | 89.52 | 96.41 | 97.46 | 98.50  | 98.80  |
-|             | PC     | 90.07 | 96.58 | 97.64 | 98.69  | 98.97  |
-| **WLASL-1000**| PI     | 77.93 | 92.75 | 95.68 | 96.48  | 97.39  |
-|             | PC     | 77.83 | 92.72 | 95.62 | 96.46  | 97.28  |
-| **WLASL-2000**| PI     | 66.66 | 89.72 | 93.89 | 95.17 | 96.49  |
-|             | PC     | 61.88 | 89.87 | 93.85 | 95.18 | 96.10  |
-
-**B. 5-Fold Cross-Validation Results (Mean Accuracy):**
-
-The mean Top-K Per-Instance (PI) and Per-Class (PC) accuracies (%) across 5 folds are summarized below. These results correspond to the `outputs/wlasl_eval/*/cross_val_mean_metrics.json` files.
-
-| Dataset     | Metric | Top-1 | Top-3 | Top-5 | Top-7 | Top-10 |
-| :---------- | :----- | :---: | :---: | :---: | :----: |
-| **WLASL-100** | PI     | 88.53 | 97.12 | 97.69 | 97.69 | 97.69  |
-|             | PC     | 90.75 | 98.06 | 98.71 | 98.71 | 98.71  |
-| **WLASL-300** | PI     | 87.33 | 94.78 | 96.88 | 96.88 | 96.88  |
-|             | PC     | 87.05 | 94.44 | 96.65 | 96.65 | 96.65  |
-| **WLASL-1000**| PI     | 73.45 | 91.81 | 93.74 | 95.10 | 95.79  |
-|             | PC     | 73.31 | 91.58 | 93.41 | 94.79 | 95.54  |
-| **WLASL-2000**| PI     | 63.55 | 86.26 | 88.57 | 91.71 | 93.23  |
-|             | PC     | 63.71 | 86.26 | 88.40 | 91.65 | 93.22  |
-
-**C. Fine-tuning Results (Dev/Test Splits):**
-
-These results show the performance on the development and test sets evaluated *during* the fine-tuning process (specifically, likely representing the best checkpoint performance during the final layer tuning stage). These results correspond to the `outputs/wlasl_finetuning_*/dev_metrics.json` and `outputs/wlasl_finetuning_*/test_metrics.json` files.
-
-**Development Set:**
-
-| Dataset     | Metric | Top-1 | Top-3 | Top-5 | Top-7 | Top-10 |
-| :---------- | :----- | :---: | :---: | :---: | :----: | :----: |
-| **WLASL-100** | PI     | 94.08 | 98.52 | 98.82 | 99.41  | 99.70  |
-|             | PC     | 94.08 | 98.50 | 98.75 | 99.42  | 99.67  |
-| **WLASL-300** | PI     | 90.79 | 97.45 | 97.89 | 98.56  | 98.89  |
-|             | PC     | 91.00 | 97.42 | 97.92 | 98.58  | 98.92  |
-| **WLASL-1000**| PI     | 80.22 | 94.14 | 96.21 | 96.98  | 97.63  |
-|             | PC     | 79.99 | 94.22 | 96.18 | 96.99  | 97.67  |
-| **WLASL-2000**| PI     | 65.00 | 88.83 | 93.19 | 94.57 | 95.66  |
-|             | PC     | 62.85 | 88.46 | 93.03 | 94.50 | 95.63  |
-
-**Test Set:**
-
-| Dataset     | Metric | Top-1 | Top-3 | Top-5 | Top-7 | Top-10 |
-| :---------- | :----- | :---: | :---: | :---: | :----: | :----: |
-| **WLASL-100** | PI     | 91.09 | 97.29 | 98.06 | 98.45  | 98.45  |
-|             | PC     | 91.25 | 97.42 | 98.08 | 98.58  | 98.58  |
-| **WLASL-300** | PI     | 88.62 | 96.41 | 97.60 | 97.90  | 98.80  |
-|             | PC     | 89.13 | 96.53 | 97.69 | 98.03  | 98.97  |
-| **WLASL-1000**| PI     | 77.99 | 92.86 | 95.52 | 96.43  | 97.33  |
-|             | PC     | 77.86 | 92.82 | 95.45 | 96.39  | 97.23  |
-| **WLASL-2000**| PI     | 65.09 | 88.40 | 92.36 | 94.03 | 95.48  |
-|             | PC     | 63.07 | 87.88 | 91.96 | 93.76 | 95.24  |
-
-Detailed metrics, including loss values and individual fold results, can be found in the JSON files saved in the respective output directories (e.g., `outputs/wlasl_eval/mt5_100/test_metrics.json`, `outputs/wlasl_eval/mt5_100/cross_val_mean_metrics.json`, `outputs/wlasl_finetuning_100/dev_metrics.json`).
-
-## 5. Conclusion
-
-This work adapts a Uni-Sign model, pre-trained in two stages (pose, then RGB-pose) on CSL datasets, for ISLR on WLASL. By using the adapted MT5 encoder's output with a classification head and employing a two-stage fine-tuning approach, we investigate the transferability of representations learned via generative, multimodal pre-training to discriminative tasks.
-
-## 6. References
-
-*(Placeholder)*
-
+**Note:** The exact commands and arguments might vary. Refer to the argument parsers within the Python scripts (`pre_training.py`, `fine_tuning.py`) and the contents of the shell scripts (`script/*.sh`, `train_wlasl*.sh`) for precise usage.

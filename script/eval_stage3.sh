@@ -11,7 +11,7 @@
 #SBATCH --error=slurm_%j.err
 
 unset SLURM_EXPORT_ENV
-output_dir="outputs/wlasl_eval/mt5_1000"
+output_dir="outputs/wlasl_eval/mt5_100"
 
 # Load required modules
 module purge
@@ -47,12 +47,12 @@ export MASTER_ADDR=$master_addr
 echo "MASTER_ADDR="$MASTER_ADDR
 
 # Choose checkpoint type
-checkpoint_type=${1:-"rgb"}  # Options: rgb or pose
-use_classifier=${2:-"false"}  # Options: true or false
+checkpoint_type=${1:-"rgb"}  # Options: rgb
+use_classifier=${2:-"true"}  # Options: true
 
 if [ "$checkpoint_type" = "rgb" ]; then
     echo "Using RGB-Pose checkpoint"
-    ckpt_path="outputs/wlasl_finetuning_1000/best_checkpoint.pth"
+    ckpt_path="outputs/wlasl_finetuning_100/best_checkpoint.pth"
     rgb_flag="--rgb_support"
 else
     echo "Using Pose-only checkpoint"
@@ -65,7 +65,7 @@ fi
 # Classification head flag and learning rate adjustment
 if [ "$use_classifier" = "true" ]; then
     echo "Using classification head"
-    classifier_flags="--use_classifier_head --num_classes 1000"
+    classifier_flags="--use_classifier_head --num_classes 100"
     # Higher learning rate when training only classifier head
     lr="1.5e-4"
 else
@@ -88,7 +88,6 @@ deepspeed --include localhost:0 --master_port 29503 fine_tuning.py \
    --finetune $ckpt_path \
    --dataset WLASL \
    --task ISLR \
-   --n_folds 5 \
    --eval \
     $rgb_flag \
     $classifier_flags

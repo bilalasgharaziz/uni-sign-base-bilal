@@ -66,7 +66,7 @@ fi
 
 # Classification head flag and learning rate adjustment
 if [ "$use_classifier" = "true" ]; then
-    echo "Using classification head with frozen backbone"
+    echo "Using classification head"
     classifier_flags="--use_classifier_head --num_classes 100"
     # Higher learning rate when training only classifier head
     lr="1e-3"
