@@ -61,14 +61,14 @@ uni-sign-base/
 
 ## File Descriptions
 
-*   **`config.py`**: Central configuration hub. Modify this file to set hyperparameters, learning rates, batch sizes, paths to datasets, pre-trained weights, and output directories.
+*   **`config.py`**: Modify this file to set paths to datasets,labels and pre-trained weights.
 *   **`models.py`**: Contains the core `UniSign` model definition, integrating visual backbones (like EfficientNet, ST-GCN), text backbones (like BART, T5, mT5), and potentially fusion mechanisms with deformable attention.
 *   **`datasets.py`**: Defines PyTorch `Dataset` and `DataLoader` logic for loading and preprocessing video frames, pose data, and corresponding gloss/text labels from datasets like WLASL and CSL-Daily.
 *   **`pre_training.py`**: Script to execute the pre-training phase (Stage 1). It loads data using `datasets.py`, initializes the model from `models.py`, and trains using configurations from `config.py`. Likely focuses on learning representations from large amounts of sign language data without fine-grained labels.
 *   **`fine_tuning.py`**: Script for the fine-tuning phase (Stage 2/3). It loads a pre-trained model (often from Stage 1 or external sources) and fine-tunes it on a specific downstream task (e.g., isolated sign recognition on WLASL) using task-specific data and labels.
 *   **`SLRT_metrics.py`**: Calculates evaluation metrics relevant to Sign Language Recognition (accuracy) and Translation (BLEU, ROUGE scores) by comparing model predictions against ground truth labels. Uses code from `external_metrics/`.
-*   **`prepare_wlasl.py` / `prepare_wlasl.sh`**: Scripts used to process the raw WLASL dataset. This might involve extracting video frames, running pose estimation (e.g., using OpenPose), and organizing the data into the format expected by `datasets.py`.
-*   **`create_label_files.py`**: Generates JSON files (like `nslt_100.json`, `nslt_1000.json`) that map video IDs or sample IDs to their corresponding glosses or text translations, often used during fine-tuning and evaluation.
+*   **`prepare_wlasl.py` / `prepare_wlasl.sh`**: Scripts used to process the raw WLASL dataset. Organize videos based on the labels (train,dev,test).
+*   **`create_label_files.py`**: Generates label files for different subsets and store in data/WLASL in pickle format.
 *   **`utils.py`**: Contains helper functions used across different scripts, such as setting up logging, argument parsing, distributed training helpers, and random seed initialization.
 *   **`stgcn_layers/`**: Contains modules implementing the Spatio-Temporal Graph Convolutional Network, used for processing skeletal pose data.
 *   **`deformable_attention_2d.py`**: Implements the 2D Deformable Attention mechanism, potentially used for feature fusion or within the visual/text backbones.
@@ -95,72 +95,119 @@ uni-sign-base/
     *   Follow instructions in `docs/DATASET.md` or use scripts in `download_scripts/` (if available) to download WLASL, CSL-Daily, etc.
     *   Place the datasets in the `data/` directory or update paths in `config.py`.
 *   **Prepare Data:**
-    *   Run the data preparation scripts if necessary (e.g., pose extraction for WLASL).
+    *   Get the WLASL2000 and process based on label (train,dev,test).
       ```bash
       # Example for WLASL (adjust based on actual script usage)
       bash prepare_wlasl.sh
       ```
     *   Generate label files:
       ```bash
-      python create_label_files.py --config config.py # Adjust arguments as needed
+      python create_label_files.py
       ```
 *   **Download Pre-trained Weights:**
-    *   Download necessary backbone weights (EfficientNet, BART, T5, etc.) and place them in `pretrained_weight/` or update paths in `config.py`.
-    *   If starting from a pre-trained UniSign model, place the checkpoint (e.g., `best_checkpoint.pth`) in `pretrained_weight/`.
+    *   Download mt5-base and place them in `pretrained_weight/` or update paths in `config.py`.
+
 
 ### 2. Configure
 
 *   Modify `config.py` to set paths, select models, define hyperparameters (learning rate, batch size, epochs), and specify which GPUs to use. Pay close attention to:
     *   `data_path`, `label_path`, `output_path`, `pretrained_ckpt_path`
     *   `visual_backbone`, `text_backbone`
-    *   Training parameters (`lr`, `batch_size`, `epochs`, `num_workers`)
+    *   Training parameters like `lr`, `batch_size`, `epochs`, `num_workers`
     *   Dataset specific settings
 
 ### 3. Run Stages
 
-Use the provided shell scripts in the `script/` directory or run the Python scripts directly.
+The framework provides convenient shell scripts for training and evaluation. These scripts use DeepSpeed for efficient training and are designed to work on SLURM-managed clusters as well as locally.
 
+#### Fine-tuning on WLASL
 
-*   **Stage : Fine-tuning/Training (e.g., on WLASL)**
-    ```bash
-    # Using the script (local)
-    bash train_wlasl_slurm.sh 
+Use the `train_wlasl_slurm.sh` script to fine-tune the model on WLASL dataset:
 
-    # Using the script (SLURM)
+```bash
+# For SLURM clusters:
+sbatch train_wlasl_slurm.sh [checkpoint_type] [use_classifier]
 
-    Make sure to change the folowing based on the subset;
-    - output dir
-    - checkpoint path
-    - num_classes
-    - n_folds if cross validating
+# For local execution:
+bash train_wlasl_slurm.sh [checkpoint_type] [use_classifier]
+```
 
-    --rgb_support and --use_classifier_head should always be true
-    
-    sbatch train_wlasl_slurm.sh rgb true
+Parameters:
+* `checkpoint_type`: Choose the type of model checkpoint to use
+  * `rgb` (default): Uses RGB+Pose checkpoint (requires `--rgb_support` flag)
+  * `pose`: Uses Pose-only checkpoint
+* `use_classifier`: Whether to use a classification head for training
+  * `true`: Use classification head (requires `--use_classifier_head --num_classes` flags)
+  * `false` (default): Train the full mt5-base model without a dedicated classifier head
 
-    
-    *   Make sure to specify the correct dataset configuration (e.g., `WLASL`) and potentially the label file (`nslt_100.json`, `nslt_300.json`, etc.) via arguments or `config.py`.
-    *   The `--load_ckpt` argument should point to the checkpoint saved during pre-training (Stage 1) or another relevant checkpoint.
+Important configurations to modify in the script:
+* `output_dir`: Where to save outputs (e.g., "outputs/wlasl_finetuning_100")
+* `ckpt_path`: Path to the pre-trained model checkpoint
+* `--num_classes`: Number of classes for recognition (100, 300, 1000, or 2000 for WLASL)
+* `--batch-size`: Training batch size
+* `--epochs`: Number of training epochs
+* `--lr`: Learning rate (typically higher when using classification head)
 
-*   **Evaluation**
-    ```bash
-    Make sure to change the folowing based on the subset;
-    - output dir
-    - checkpoint path
-    - num_classes
-    - n_folds if cross validating
+Examples:
+```bash
+# Fine-tune a RGB+Pose model on WLASL-100 with a classifier head
+sbatch train_wlasl_slurm.sh rgb true
 
-    --rgb_support and --use_classifier_head should always be true
+# Fine-tune a Pose-only model on WLASL-2000 with full-model training
+sbatch train_wlasl_slurm.sh pose false
+```
 
-    # Using the script
-    bash script/eval_stage3.sh rgb true
+#### Evaluation
 
+Use the `eval_stage3.sh` script to evaluate a trained model:
 
+```bash
+# For SLURM clusters:
+sbatch script/eval_stage3.sh [checkpoint_type] [use_classifier]
 
-    # Or directly (often evaluation is part of fine_tuning.py with an --eval flag)
-    python fine_tuning.py --config config.py --load_ckpt <path_to_finetuned_checkpoint> --eval # Add args
-    ```
-    *   Ensure the `--load_ckpt` points to the fine-tuned model checkpoint.
-    *   Evaluation results and metrics will typically be saved in the directory specified by `output_path` in `config.py`.
+# For local execution:
+bash script/eval_stage3.sh [checkpoint_type] [use_classifier]
+```
 
-**Note:** The exact commands and arguments might vary. Refer to the argument parsers within the Python scripts (`pre_training.py`, `fine_tuning.py`) and the contents of the shell scripts (`script/*.sh`, `train_wlasl*.sh`) for precise usage.
+The parameters are the same as for training. Make sure to modify:
+* `output_dir`: Directory to save evaluation results
+* `ckpt_path`: Path to your fine-tuned checkpoint to evaluate
+* `--num_classes`: Should match the number of classes used during training
+
+Example:
+```bash
+# Evaluate a RGB+Pose model on WLASL-100 that was trained with a classifier head
+sbatch script/eval_stage3.sh rgb true
+```
+
+#### Customizing Training and Evaluation
+
+For more control over the training and evaluation process, you can directly use the `fine_tuning.py` script:
+
+```bash
+# Training
+python fine_tuning.py \
+    --batch-size 32 \
+    --epochs 20 \
+    --opt adamw \
+    --lr 5e-5 \
+    --output_dir [output_directory] \
+    --finetune [checkpoint_path] \
+    --dataset WLASL \
+    --task ISLR \
+    [--rgb_support] \
+    [--use_classifier_head --num_classes 100]
+
+# Evaluation
+python fine_tuning.py \
+    --batch-size 8 \
+    --output_dir [output_directory] \
+    --finetune [checkpoint_path] \
+    --dataset WLASL \
+    --task ISLR \
+    --eval \
+    [--rgb_support] \
+    [--use_classifier_head --num_classes 100]
+```
+
+**Note:** Training and evaluation outputs, including model checkpoints, logs, and metric plots, will be saved in the specified `output_dir`.
